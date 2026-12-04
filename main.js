@@ -21,7 +21,7 @@ import { readZip } from "./zip.js";
  */
 export const INDEX_URL = "https://cdn.jsdelivr.net/gh/availabooks/data@main/datasets/index.json";
 
-const { main, header, h1, p, button, input, label, ul, li, div, small } = van.tags;
+const { main, header, h1, p, button, input, label, ul, li, div, span, small } = van.tags;
 
 const datasets = van.state(/** @type {Dataset[]} */ ([]));
 const loading = van.state(false);
@@ -31,6 +31,11 @@ const open = van.state("");
 const deleteOthers = van.state(false);
 /** What's happening during an import, or "". */
 const busy = van.state("");
+/** How far through its tables an import is, for the progress bar, or null when there's no count to show. */
+const progress = van.state(/** @type {{ done: number, total: number, unit: string } | null} */ (null));
+
+/** "Writing orders to a new sheet… 40,000 of 200,000 rows". (As SQL for Excel's ui.js.) @param {string} what @param {number} done @param {number} total */
+const rowsText = (what, done, total) => `${what}… ${done.toLocaleString()} of ${total.toLocaleString()} rows`;
 
 /** @param {unknown} e */
 const message = (e) => (e instanceof Error ? e.message : String(e));
@@ -114,9 +119,9 @@ async function deleteSheet(name) {
  * Write a table to a new sheet as an Excel Table: the header, then the rows in batches so a big table
  * doesn't go over what one request to Excel can carry. Each batch's number formats are set before its
  * values, so text columns ("@") keep values like 01234 as text. Returns the sheet's name.
- * @param {SheetTable} t
+ * @param {SheetTable} t @param {(done: number, total: number) => void} [onRows] told how many rows are written after each batch
  */
-async function writeTableSheet(t) {
+async function writeTableSheet(t, onRows) {
   return jolt.run(async (context) => {
     const wb = context.workbook;
     wb.worksheets.load("items/name");
@@ -135,6 +140,7 @@ async function writeTableSheet(t) {
       range.numberFormat = part.map(() => t.formats);
       range.values = part;
       await context.sync();
+      onRows?.(r + part.length, n);
     }
     // An Excel Table needs a row under its header, even an empty one.
     const all = ws.getRangeByIndexes(0, 0, Math.max(n, 1) + 1, width);
@@ -182,10 +188,12 @@ async function importDataset(d) {
     }
     /** @type {string[]} */
     const made = [];
-    for (const t of tables) {
-      busy.val = `Writing ${t.name} (${t.rows.length.toLocaleString()} rows)…`;
-      made.push(await writeTableSheet(t));
+    for (const [i, t] of tables.entries()) {
+      progress.val = { done: i, total: tables.length, unit: "Table" };
+      busy.val = `Writing ${t.name} to a new sheet…`;
+      made.push(await writeTableSheet(t, (done, total) => (busy.val = rowsText(`Writing ${t.name} to a new sheet`, done, total))));
     }
+    progress.val = null;
     if (holder) await deleteSheet(holder);
     holder = null;
     await activate(made[0]);
@@ -198,10 +206,36 @@ async function importDataset(d) {
     // If writing failed part way, the empty sheet stays only when there's nothing else.
     if (holder) await deleteSheet(holder).catch(() => {});
     busy.val = "";
+    progress.val = null;
   }
 }
 
 // ---- The page --------------------------------------------------------------------------------------------
+
+/**
+ * What the app is doing, while it's busy: a spinner, the status, and a progress bar when there's a count
+ * ("Table 2 of 5"). It sits at the bottom of the panel, so it's in view however far the list is scrolled.
+ * (As SQL for Excel's ui.js.)
+ */
+const BusyBar = () => () => {
+  if (!busy.val) return span();
+  const p = progress.val;
+  return div(
+    { class: "busy", role: "status", "aria-live": "polite" },
+    span({ class: "spinner", "aria-hidden": "true" }),
+    div(
+      { class: "busy-body" },
+      div({ class: "busy-text" }, busy.val),
+      p && p.total > 1
+        ? div(
+            { class: "busy-progress" },
+            div({ class: "busy-track" }, div({ class: "busy-fill", style: `width: ${Math.round((100 * Math.min(p.done, p.total)) / p.total)}%` })),
+            small(`${p.unit} ${Math.min(p.done + 1, p.total)} of ${p.total}`),
+          )
+        : null,
+    ),
+  );
+};
 
 /** A description's paragraphs, split at blank lines. @param {string} text */
 const Description = (text) =>
@@ -234,13 +268,13 @@ const App = () =>
   main(
     { class: "app" },
     header(h1("Datasets"), p("Data to practise with. Click a dataset to see what's in it, then import it. Each table goes on a sheet of its own as an Excel Table.")),
-    () => (busy.val ? p({ class: "status" }, busy.val) : div()),
     () => {
       if (loading.val) return p({ class: "status" }, "Reading the list of datasets…");
       if (loadError.val) return div({ class: "error" }, p(loadError.val), button({ onclick: refresh }, "Refresh"));
       if (!datasets.val.length) return div(p({ class: "status" }, "There are no datasets yet."), button({ onclick: refresh }, "Refresh"));
       return ul({ class: "list" }, ...datasets.val.map(Item));
     },
+    BusyBar(),
   );
 
 export async function autoRun() {
