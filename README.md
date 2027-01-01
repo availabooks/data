@@ -1,22 +1,48 @@
 # Datasets
 
-A [JOLT](https://jolt.availabooks.com/) app for Excel that lists datasets to practise with. Click one to read its description, then import it: each table goes on a sheet of its own as an Excel Table, with its numbers, dates and text kept as they should be. A checkbox deletes the workbook's other sheets first.
+A list of datasets to practise with. Click one to read what's in it, then import it. Each table goes on a sheet of its own as an Excel Table.
 
-| File | What's in it |
-| --- | --- |
-| `jolt.json` | Name, version, description, permissions, and where to start |
-| `index.html` | The page: one element that the app fills in |
-| `styles.css` | The look, using JET's theme colours so dark mode works |
-| `main.js` | The UI (built with [VanJS](https://vanjs.org/), which JOLT bundles), downloading, and every call to Excel, through `jolt.run` |
-| `datasets.js` | The logic, as pure functions: reading the list of datasets and turning a dataset's CSV files into Excel cells |
-| `zip.js` | Reads .zip files (copied from SQL for Excel) |
-| `datasets/` | The datasets, and `index.json`, the list of them |
+## First steps
 
-The app reads the datasets from this repo's `main` branch through jsDelivr: `https://cdn.jsdelivr.net/gh/availabooks/data@main/datasets/index.json`.
+1. Open a workbook. A new, empty one is a good place to start. On Excel's **Home** tab, click **Run** to open JET.
+2. Paste `code@joltautomations/datasets` into **Enter a code** and click the play button. The first time, check what it may do and click **Approve & run**.
+3. The list of datasets loads by itself. Each one shows how many tables and rows it has, when the list says.
+4. Click a dataset's name to read its description. Click it again to close it.
+5. Click **Import**.
 
-## Add a dataset
+## What Import does
 
-1. Load the data into SQL for Excel, then use **Data model > ☰ menu > Export data** to get a .zip of CSV files and a metadata.json. The metadata's column types decide how each value lands in Excel (numbers, dates, TRUE/FALSE, or text that keeps leading zeros). A .zip with only CSV files works too; then the types are guessed from the values.
-2. Put the .zip in `datasets/`.
-3. Add an entry to `datasets/index.json`: `name`, `description` (put a blank line, `\n\n`, between paragraphs), `file` (relative to index.json, or a full address on cdn.jsdelivr.net), and optionally `id`, `tables` and `rows`, which show next to the name.
-4. Push to `main`. jsDelivr caches `main` for up to 12 hours, so a GitHub Action ([purge-datasets.yml](.github/workflows/purge-datasets.yml)) then clears its cache for every file in `datasets/`, and the app sees the change within a few minutes. To purge without a push, run the Action from the **Actions** tab.
+- It downloads the dataset and adds one new sheet for each table in it, named after the table. If a sheet with that name already exists, the new one gets a number, such as "Orders 2".
+- Each table is an Excel Table, with the column names in the first row, filter buttons, columns sized to fit and the top row frozen.
+- Columns get a type: numbers are numbers, true/false values are TRUE and FALSE, dates show as `yyyy-mm-dd`, date-and-times as `yyyy-mm-dd hh:mm:ss` and times as `hh:mm:ss`. Text columns are formatted as Text, so values like `01234` keep their leading zero. Time zones are dropped, because Excel doesn't have them.
+- While it works, the bottom of the panel shows what it's writing and how many rows are done, and which table it's on.
+- When it's finished, it takes you to the first new sheet and says how many tables and rows it loaded. If part of a dataset couldn't be loaded, a second message says what was left out.
+
+## Delete all other sheets
+
+When a dataset is open, you can tick **Delete all other sheets in this workbook** before you click **Import**. Then:
+
+- Datasets asks first. Click **Delete and import** to go ahead, or **Cancel**.
+- Every sheet in the workbook is deleted, hidden sheets too, so the workbook holds just the dataset.
+- The dataset is downloaded and read before any sheet is deleted, so a failed download leaves your workbook as it was.
+- The box stays ticked for the next dataset you import, until you untick it.
+
+## Undo
+
+Datasets has no Undo button. To remove an imported dataset, delete its sheets. Sheets deleted with **Delete all other sheets in this workbook** can't be brought back, so save a copy of your workbook first if you might need them.
+
+## If the list doesn't load
+
+You'll see a message and a **Refresh** button. Check your internet connection, then click **Refresh**.
+
+## Privacy
+
+Datasets downloads the list of datasets and the dataset files from `cdn.jsdelivr.net`, which serves them from the public availabooks/data project on GitHub (https://github.com/availabooks/data). That is the only site it connects to. Nothing from your workbook is sent anywhere.
+
+## Help
+
+Questions, problems, or a dataset you'd like to see: https://github.com/availabooks/data/issues
+
+## Adding a dataset
+
+To add a dataset, or to see how the app is built, read [DEVELOPING.md](https://github.com/availabooks/data/blob/main/DEVELOPING.md).
